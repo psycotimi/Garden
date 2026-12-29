@@ -32,15 +32,27 @@ h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)
 .f{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
 #panel a{color:var(--acc);text-underline-offset:2px;word-break:break-word}
 #panel ul,#panel ol{padding-left:22px;margin:8px 0}#panel blockquote{margin:8px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--mut)}#panel code{background:rgba(127,127,127,.18);padding:1px 5px;border-radius:4px;font-size:.92em}#panel hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#vc{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;align-items:center;gap:10px;pointer-events:none;white-space:nowrap}
+#vc>span{font-size:13px;color:var(--mut)}
+#vcd{display:flex;gap:3px;padding:6px 10px;background:var(--card);border:1px solid var(--bd);border-radius:8px;transform:skewX(-6deg)}
+#vcd svg{width:13px;height:23px;display:block}
+#vcd .s{fill:var(--acc);opacity:.1}#vcd .s.on{opacity:1}
 </style></head><body>
 <canvas id="c"></canvas>
 <header><h1>Digital Garden</h1><input id="q" type="search" placeholder="Search the garden"><button id="add" class="p" hidden>+ Plant a topic</button><button id="dl" hidden>Download topics.json</button><button id="gh" hidden>GitHub connection</button><button id="rs" hidden>Reset draft</button><span id="note"></span></header>
 <div id="zm"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">&minus;</button></div>
+<div id="vc"><span>Vierailijoita:</span><div id="vcd" role="img" aria-label="Vierailijoita"></div></div>
 <aside id="panel"></aside>
 <script>
 const $=s=>document.querySelector(s);
 const GH={o:'psycotimi',r:'Garden'},TK='garden-gh-token';
 const EDIT=location.hash==='#edit',DK='garden-draft',INV=1; /* INV: set to -1 to flip vertical drag */
+const FALLBACK=[
+  {"id":"d1","title":"Digital gardens","kw":["notes","web","gardening"],"body":"A garden is a place where ideas grow slowly and connect to each other.\n\nDrag the sphere to turn it, scroll or pinch to zoom, and click any dot to open it."},
+  {"id":"d2","title":"Slow learning","kw":["notes","habits"],"body":"Small, regular visits beat big sprints."},
+  {"id":"d3","title":"Composting ideas","kw":["gardening","habits"],"body":"Half-finished thoughts are good soil."},
+  {"id":"d4","title":"Linking things","kw":["web","notes"],"body":"Keywords connect topics. Share a keyword and two topics are linked."}
+];
 let topics=[],canEdit=EDIT,nodes=[],edges=[],sel=null,hover=null,q='',open=false,msg='';
 addEventListener('hashchange',()=>location.reload());
 function el(t,a,...c){const e=document.createElement(t);for(const k in a||{}){if(k==='on')for(const v in a.on)e.addEventListener(v,a.on[v]);else if(k in e)e[k]=a[k];else e.setAttribute(k,a[k])}c.flat().forEach(x=>e.append(x));return e}
@@ -64,7 +76,7 @@ async function init(){
   let live=false;
   if(EDIT&&tok()){try{topics=(await readRemote()).list;live=true}catch(e){msg='Could not reach GitHub ('+e.message+'). Showing the published copy.'}}
   if(!live){try{const r=await fetch('topics.json',{cache:'no-store'});if(!r.ok)throw 0;topics=norm(await r.json())}
-    catch(e){topics=[];msg=msg||'Could not load topics.json. Open the site through GitHub Pages or a local web server.'}}
+    catch(e){topics=norm(FALLBACK);msg='Backup copy: showing example topics. Your real topics live in topics.json on GitHub.'}}
   if(EDIT){
     ['add','dl','rs','gh'].forEach(i=>$('#'+i).hidden=false);
     if(!live){try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(Array.isArray(d)){topics=norm(d);msg='Showing your unpublished draft. Connect GitHub or download topics.json to publish it.'}}catch(e){}}
@@ -271,5 +283,31 @@ function tokenPanel(){
       el('button',{textContent:'Remove token',on:{click:()=>{try{localStorage.removeItem(TK)}catch(e){}st.textContent='Token removed from this browser.'}}})),
     st)}
 
+
+/* ---------- visitor counter (seven-segment digits, count from a free counting service) ---------- */
+const CNT={url:'https://countapi.mileshilliard.com/api/v1/',key:'timitii-eu-garden-visitors'};
+const SEGS={0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',7:'abc',8:'abcdefg',9:'abcdfg','-':'g'};
+const SEGP={a:'2,.8 8,.8 6.9,2.3 3.1,2.3',g:'2,9 3.1,7.75 6.9,7.75 8,9 6.9,10.25 3.1,10.25',d:'2,17.2 8,17.2 6.9,15.7 3.1,15.7',
+  f:'.7,1.9 2.2,3.2 2.2,7.9 .7,8.8',b:'9.3,1.9 7.8,3.2 7.8,7.9 9.3,8.8',e:'.7,9.2 2.2,10.1 2.2,14.8 .7,16.1',c:'9.3,9.2 7.8,10.1 7.8,14.8 9.3,16.1'};
+function digit(ch){
+  const NS='http://www.w3.org/2000/svg',v=document.createElementNS(NS,'svg');v.setAttribute('viewBox','0 0 10 18');
+  for(const k of 'abcdefg'){const p=document.createElementNS(NS,'polygon');p.setAttribute('points',SEGP[k]);p.setAttribute('class','s'+((SEGS[ch]||'').includes(k)?' on':''));v.append(p)}
+  return v}
+function showCount(n){
+  const t=Number.isFinite(n)?String(Math.max(0,n)).padStart(6,'0'):'------';
+  $('#vcd').replaceChildren(...[...t].map(digit));$('#vcd').setAttribute('aria-label','Vierailijoita: '+(Number.isFinite(n)?n:'ei saatavilla'))}
+async function visitors(){
+  showCount(NaN);
+  let n=NaN;
+  try{
+    /* count each browser at most once a day, and never the owner editing */
+    const day=new Date().toISOString().slice(0,10);let hit=!EDIT;
+    try{if(localStorage.getItem('garden-counted')===day)hit=false}catch(e){}
+    const r=await fetch(CNT.url+(hit?'hit/':'get/')+CNT.key);
+    n=parseInt((await r.json()).value,10);
+    if(hit)try{localStorage.setItem('garden-counted',day)}catch(e){}
+  }catch(e){}
+  showCount(n)}
+visitors();
 init();requestAnimationFrame(draw);
 </script></body></html>
